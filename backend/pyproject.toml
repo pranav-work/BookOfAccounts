@@ -1,0 +1,46 @@
+[project]
+name = "BOA-Backend"
+version = "0.1.0"
+description = "Django application to serve the frontend"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "django>=6.1.4",
+    "djangorestframework>=3.18.3",
+    "drf-spectacular>=0.30.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "pytest-django>=4.14.0",
+]
+
+[tool.pytest]
+DJANGO_SETTINGS_MODULE = "boabe.settings.test"
+testpaths = ["tests"]
+python_files = ["tests.py", "test_*.py", "*_tests.py"]
+python_functions = ["test_*"]
+addopts = [
+    "-v",
+    "--strict-markers",
+    "--cov",
+    "--cov-report=term-missing",
+    "--cov-report=html",
+]
+markers = [
+    "unit: Unit tests",
+    "integration: Integration tests",
+    "functional: Functional tests",
+    "api: API tests",
+    "e2e: End-to-end tests",
+    "regression: Regression tests",
+    "slow: Slow running tests",
+    "security: Security tests",
+]
+[tool.coverage.run]
+omit = [
+    "*/tests/*",
+]
+
