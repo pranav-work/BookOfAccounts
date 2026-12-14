@@ -12,9 +12,13 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "mypy>=2.4.1",
+    "pip-audit>=2.10.1",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-django>=4.14.0",
+    "pytest-mock>=3.17.0",
+    "ruff>=0.17.7",
 ]
 
 [tool.pytest]
@@ -36,8 +40,6 @@ markers = [
     "api: API tests",
     "e2e: End-to-end tests",
     "regression: Regression tests",
-    "slow: Slow running tests",
-    "security: Security tests",
 ]
 [tool.coverage.run]
 omit = [

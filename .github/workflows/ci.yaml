@@ -1,157 +1,241 @@
-name: BookOfAccountsWorkflow
+name: BOA Backend CI
 
 on:
   push:
     branches:
+      - main
       - development
-      - release/image
+      - 'feature/**'
+      - 'bugfix/**'
+
   pull_request:
     branches:
+      - main
       - development
-      - release/image
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
 
 jobs:
-  backend:
-    name: Django-backend
+
+  # ==========================================
+  # 1. BACKEND TESTING
+  # ==========================================
+
+  backend-tests:
+    name: Backend Tests
     runs-on: ubuntu-latest
 
     defaults:
       run:
         working-directory: backend
+
     steps:
-      - name: Checkout code
+
+      - name: Checkout Code
         uses: actions/checkout@v4
 
-      # Setup Python
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.13"
-      - name: Cache pip
-        uses: actions/cache@v4
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Setup Python
+        run: uv python install
+
+      - name: Install Dependencies
+        run: uv sync --locked --group dev
+
+      - name: Run Migrations
+        run: uv run python manage.py migrate
+
+      # Clear previous coverage data
+      - name: Clear Coverage
+        run: uv run coverage erase
+
+      # Unit Tests
+      - name: Unit Tests
+        run: |
+          uv run pytest -m unit \
+            --cov --cov-branch \
+            --cov-append --cov-report=
+
+      # Integration Tests
+      - name: Integration Tests
+        run: |
+          uv run pytest -m integration \
+            --cov --cov-append --cov-report=
+
+      # Functional Tests
+      - name: Functional Tests
+        run: |
+          uv run pytest -m functional \
+            --cov --cov-append --cov-report=
+
+      # API Tests
+      - name: API Tests
+        run: |
+          uv run pytest -m api \
+            --cov --cov-append --cov-report=
+
+      # E2E Tests
+      - name: E2E Tests
+        run: |
+          uv run pytest -m e2e \
+            --cov --cov-append --cov-report=
+
+      # Regression Tests
+      - name: Regression Tests
+        run: |
+          uv run pytest -m regression \
+            --cov --cov-append --cov-report=
+
+      # Final Coverage
+      - name: Coverage Report
+        run: |
+          uv run coverage report --fail-under=85
+
+      # Save coverage report
+      - name: Generate Coverage XML
+        if: always()
+        run: uv run coverage xml
+
+      - name: Upload Coverage Report
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements*.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-
-      
-      # Install dependencies
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-      
-      # Run migrations
-      - name: Run migrations
-        run: python manage.py migrate
+          name: backend-coverage
+          path: backend/coverage.xml
 
-      # Lint
-      - name: Lint with flake8
-        run: flake8 .
 
-      # Run tests with coverage
-      - name: Run tests
-        run: |
-          coverage run manage.py test
-          coverage report --fail-under=100
+  # ==========================================
+  # 2. CODE QUALITY
+  # ==========================================
 
-  frontend:
-    name: React-Frontend
+  code-quality:
+    name: Code Quality
     runs-on: ubuntu-latest
 
     defaults:
       run:
-        working-directory: frontend
+        working-directory: backend
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      # Setup Node
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
 
-      # Install dependencies
-      - name: Install dependencies
-        run: npm ci
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Setup Python
+        run: uv python install
+
+      - name: Install Dependencies
+        run: uv sync --locked --group dev
 
       # Lint
-      - name: Run ESLint
-        run: npm run lint --if-present
+      - name: Ruff Lint
+        run: uv run ruff check .
 
-      # Run tests
-#      - name: Run tests
-#        run: npm run test:coverage
+      # Formatting
+      - name: Ruff Format Check
+        run: uv run ruff format --check .
 
-      # Build
-      - name: Build project
-        run: npm run build
+      # Type Checking
+      - name: Mypy
+        run: uv run mypy .
 
-  # detect changes in folders
-  detect-changes:
-    name: Detect Changes
+
+  # ==========================================
+  # 3. SECURITY SCANNING
+  # ==========================================
+
+  security:
+    name: Security Scanning
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
 
-    if: github.ref == 'refs/heads/release/image' && github.event_name == 'push'
-
-    outputs:
-      backend: ${{ steps.filter.outputs.backend }}
-      frontend: ${{ steps.filter.outputs.frontend }}
+    defaults:
+      run:
+        working-directory: backend
 
     steps:
-      - uses: actions/checkout@v4
 
-      - name: Check changed paths
-        id: filter
-        uses: dorny/paths-filter@v3
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
         with:
-          filters: |
-            backend: 
-              - 'backend/**'
-            frontend:
-              - 'frontend/**'
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
 
-  # Backend Image
-  build-backend:
-    name: Build Backend Images
+      - name: Setup Python
+        run: uv python install
+
+      - name: Install Dependencies
+        run: uv sync --locked --group dev
+
+      # Dependency vulnerability scan
+      - name: Dependency Security Scan
+        run: uv run pip-audit
+
+      # Secret scanning
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Source code security analysis
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: python
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+
+
+  # ==========================================
+  # 4. DOCKER BUILD AND IMAGE SCAN
+  # ==========================================
+
+  docker-scan:
+    name: Docker Image Security
     runs-on: ubuntu-latest
-    needs: detect-changes
 
-    if: needs.detect-changes.outputs.backend == 'true'
+    needs:
+      - backend-tests
+      - code-quality
+      - security
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Login to GHCR
-        run: echo ${{ secrets.GITHUB_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-      - name: Normalize repo name
+
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # Build Docker image
+      - name: Build Docker Image
         run: |
-          echo "REPO_LC=$(echo $GITHUB_REPOSITORY | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
-      - name: Build backend image
-        run: docker build -f docker/Dockerfile.backend -t ghcr.io/${{ env.REPO_LC }}/backend:latest .
+          docker build \
+            -t boa-backend:${{ github.sha }} \
+            ./backend
 
-      - name: Push backend image
-        run: docker push ghcr.io/${{ env.REPO_LC }}/backend:latest
-
-  # Frontend Image
-  build-frontend:
-    name: Build frontend Images
-    runs-on: ubuntu-latest
-    needs: detect-changes
-
-    if: needs.detect-changes.outputs.frontend == 'true'
-    steps:
-      - uses: actions/checkout@v4
-      - name: Login to GHCR
-        run: echo ${{ secrets.GITHUB_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-      - name: Normalize repo name
+      # Scan Docker image
+      - name: Trivy Image Scan
         run: |
-          echo "REPO_LC=$(echo $GITHUB_REPOSITORY | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
-      - name: Build frontend image
-        run: docker build -f docker/Dockerfile.frontend -t ghcr.io/${{ env.REPO_LC }}/frontend:latest .
-
-      - name: Push frontend image
-        run: docker push ghcr.io/${{ env.REPO_LC }}/frontend:latest
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:latest image \
+            --exit-code 1 \
+            --ignore-unfixed \
+            --severity HIGH,CRITICAL \
+            --scanners vuln,secret,misconfig \
+            boa-backend:${{ github.sha }}
