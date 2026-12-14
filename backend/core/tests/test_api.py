@@ -1,13 +1,13 @@
-#!/usr/bin/env python
 # Author : Panni
 import pytest
-from django.urls import reverse
 from django.test import TestCase
+from django.urls import reverse
+
 
 @pytest.mark.api
 class TestHealthCheck(TestCase):
     def setUp(self):
-        self.url = reverse('health-check')
+        self.url = reverse("health-check")
 
     def tearDown(self):
         pass
