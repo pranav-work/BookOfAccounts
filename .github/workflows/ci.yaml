@@ -61,8 +61,7 @@ jobs:
       - name: Unit Tests
         run: |
           uv run pytest -m unit \
-            --cov --cov-branch \
-            --cov-append --cov-report=
+            --cov --cov-append --cov-report=
 
       # Integration Tests
       - name: Integration Tests
